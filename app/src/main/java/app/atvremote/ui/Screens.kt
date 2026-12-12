@@ -63,6 +63,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Keyboard
@@ -505,10 +510,20 @@ private fun AppsSheet(vm: RemoteViewModel, onDone: () -> Unit) {
     val hasCode by vm.hasParentalCode.collectAsState()
     val auto by vm.autoUnlock.collectAsState()
     var showParental by remember { mutableStateOf(false) }
+    var showUpdates by remember { mutableStateOf(false) }
+    val updates by vm.updates.collectAsState()
     val unlock = hasCode && auto
+    if (showUpdates) {
+        UpdatesList(vm, onBack = { showUpdates = false })
+        return
+    }
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f)) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Apps", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            val pending = updates?.count { it.pending } ?: 0
+            IconButton(onClick = { showUpdates = true }) {
+                BadgedBox(badge = { if (pending > 0) Badge { Text("$pending") } }) { Icon(Icons.Filled.SystemUpdate, "App updates") }
+            }
             IconButton(onClick = { showParental = true }) { Icon(Icons.Filled.Lock, "Parental code") }
         }
         if (hasCode) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -606,6 +621,75 @@ private fun ParentalDialog(vm: RemoteViewModel, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/**
+ * Latest App Store version of each app on the Apple TV. The Apple TV doesn't report installed
+ * versions, so "new" means released since the user last marked the app as done.
+ */
+@Composable
+private fun UpdatesList(vm: RemoteViewModel, onBack: () -> Unit) {
+    val updates by vm.updates.collectAsState()
+    val notFound by vm.updatesNotFound.collectAsState()
+    val dateFormat = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to apps") }
+            Text("Updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            IconButton(onClick = { vm.checkUpdates(force = true) }, enabled = updates != null) { Icon(Icons.Filled.Refresh, "Check again") }
+        }
+        val list = updates
+        if (list == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Column
+        }
+        val pending = list.filter { it.pending }
+        Text(
+            if (pending.isEmpty()) "No new versions since your last check."
+            else "${pending.size} app${if (pending.size > 1) "s have" else " has"} a new version. Open it in the App Store on the Apple TV, then mark it as done.",
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        )
+        if (pending.size > 1) TextButton(onClick = vm::markAllUpdatesDone, modifier = Modifier.padding(start = 12.dp)) { Text("Mark all as done") }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            items(list, key = { it.release.bundleId }) { u ->
+                val r = u.release
+                var expanded by remember { mutableStateOf(false) }
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = r.notes.isNotEmpty()) { expanded = !expanded }
+                        .padding(vertical = 8.dp, horizontal = 8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(vm, r.bundleId, r.name)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val date = if (r.releasedAtMs > 0) " · " + dateFormat.format(java.util.Date(r.releasedAtMs)) else ""
+                            Text(
+                                "Version ${r.version}$date", style = MaterialTheme.typography.bodySmall,
+                                color = if (u.pending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (u.pending) {
+                            IconButton(onClick = { vm.markUpdateDone(r) }) { Icon(Icons.Filled.Done, "Mark as done") }
+                        }
+                        TextButton(onClick = { vm.openInStore(r) }, enabled = r.trackId > 0) { Text(if (u.pending) "Update" else "Store") }
+                    }
+                    if (r.notes.isNotEmpty() && (u.pending || expanded)) Text(
+                        r.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 72.dp, top = 4.dp),
+                    )
+                }
+            }
+            if (notFound > 0) item {
+                Text(
+                    "$notFound app${if (notFound > 1) "s" else ""} not found in the App Store (or no connection).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
+        }
+    }
 }
 
 /** App Store artwork when available; otherwise a symbol for tvOS system apps, or the app's initial. */

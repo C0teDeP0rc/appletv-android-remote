@@ -257,6 +257,9 @@ class CompanionClient(private val host: String, private val port: Int) {
 
     suspend fun launchApp(bundleId: String) { request("_launchApp", mapOf("_bundleID" to bundleId)) }
 
+    /** Opens a URL on the Apple TV with the app that handles it; throws if none does. */
+    suspend fun launchUrl(url: String) { request("_launchApp", mapOf("_urlS" to url)) }
+
     /** 1 = asleep, 2 = screensaver, 3 = awake, 4 = idle; null if the device does not say. */
     suspend fun attentionState(): Long? = runCatching { request("FetchAttentionState")["_c"].asMap()["state"].asLong() }.getOrNull()
 

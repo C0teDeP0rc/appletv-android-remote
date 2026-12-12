@@ -355,6 +355,48 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun loadApps() = send {
         val list = apps().toList().sortedBy { it.second.lowercase() }
         this@RemoteViewModel.apps.value = list
+        checkUpdates(list)
+    }
+
+    // ---- app updates ----
+
+    private val appUpdates = AppUpdates(app)
+    /** Latest App Store release of each installed app, pending ones first; null while checking. */
+    val updates = MutableStateFlow<List<AppUpdate>?>(null)
+    val updatesNotFound = MutableStateFlow(0)
+    private var updatesJob: Job? = null
+
+    fun checkUpdates(list: List<Pair<String, String>>? = apps.value, force: Boolean = false) {
+        list ?: return
+        updatesJob?.cancel()
+        updates.value = null
+        updatesJob = viewModelScope.launch {
+            updates.value = appUpdates.check(list, force)
+            updatesNotFound.value = appUpdates.notFound
+        }
+    }
+
+    fun markUpdateDone(release: StoreRelease) {
+        appUpdates.markDone(release)
+        updates.value = updates.value?.map { if (it.release.bundleId == release.bundleId) it.copy(pending = false) else it }
+    }
+
+    fun markAllUpdatesDone() {
+        val list = updates.value ?: return
+        appUpdates.markAllDone(list.filter { it.pending }.map { it.release })
+        updates.value = list.map { it.copy(pending = false) }
+    }
+
+    /**
+     * Opens the app's page in the Apple TV's App Store, where "Update" is one click away. If tvOS
+     * accepts none of the store links, opens the App Store so the user can search for the app.
+     */
+    fun openInStore(release: StoreRelease) = send {
+        for (url in AppUpdates.storeUrls(release.trackId)) {
+            try { launchUrl(url); return@send } catch (e: Exception) { if (closed.isCompleted) throw e }
+        }
+        launchApp("com.apple.TVAppStore")
+        message.value = "Search for ${release.name} in the App Store"
     }
 
     fun launch(bundleId: String) = send { launchApp(bundleId) }
