@@ -120,6 +120,11 @@ import app.atvremote.Device
 import app.atvremote.Pairing
 import app.atvremote.RemoteViewModel
 import app.atvremote.protocol.HidCommand
+import app.atvremote.protocol.PasscodeKeypad
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 @Composable
 fun App(vm: RemoteViewModel) {
@@ -356,6 +361,8 @@ private fun RemoteScreen(vm: RemoteViewModel, device: Device) {
             IconButton(onClick = { vm.setPhysicalLayout(!physical) }) {
                 Icon(if (physical) Icons.Outlined.Dashboard else Icons.Outlined.SettingsRemote, if (physical) "Simple layout" else "Siri Remote layout")
             }
+            val hasCode by vm.hasParentalCode.collectAsState()
+            if (hasCode) IconButton(onClick = { vm.enterParentalCode() }, enabled = connected) { Icon(Icons.Filled.LockOpen, "Type parental code") }
             IconButton(onClick = { vm.loadApps(); showApps = true }, enabled = connected) { Icon(Icons.Filled.Apps, "Apps") }
             if (!physical) Box(
                 Modifier.size(48.dp).clip(CircleShape)
@@ -495,8 +502,19 @@ private fun RockerHalf(icon: ImageVector, label: String, onPress: (Boolean) -> U
 @Composable
 private fun AppsSheet(vm: RemoteViewModel, onDone: () -> Unit) {
     val apps by vm.apps.collectAsState()
+    val hasCode by vm.hasParentalCode.collectAsState()
+    val auto by vm.autoUnlock.collectAsState()
+    var showParental by remember { mutableStateOf(false) }
+    val unlock = hasCode && auto
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f)) {
-        Text("Apps", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Apps", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            IconButton(onClick = { showParental = true }) { Icon(Icons.Filled.Lock, "Parental code") }
+        }
+        if (hasCode) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Type the parental code after opening", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(auto, vm::setAutoUnlock)
+        }
         val list = apps
         if (list == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -508,7 +526,7 @@ private fun AppsSheet(vm: RemoteViewModel, onDone: () -> Unit) {
             ) {
                 items(list, key = { it.first }) { (bundle, name) ->
                     Column(
-                        Modifier.clip(RoundedCornerShape(12.dp)).clickable { vm.launch(bundle); onDone() }.padding(vertical = 6.dp),
+                        Modifier.clip(RoundedCornerShape(12.dp)).clickable { if (unlock) vm.launchUnlocked(bundle) else vm.launch(bundle); onDone() }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AppIcon(vm, bundle, name)
@@ -522,6 +540,72 @@ private fun AppsSheet(vm: RemoteViewModel, onDone: () -> Unit) {
             }
         }
     }
+    if (showParental) ParentalDialog(vm) { showParental = false }
+}
+
+/**
+ * Saves the Apple TV parental-control passcode (encrypted on the phone) and how to type it: the
+ * order of the digits on the tvOS passcode screen, the digit that has the focus when it appears,
+ * and how long to wait after opening an app.
+ */
+@Composable
+private fun ParentalDialog(vm: RemoteViewModel, onDismiss: () -> Unit) {
+    val saved = remember { vm.parental.keypad }
+    var code by remember { mutableStateOf("") }
+    var row by remember { mutableStateOf(saved.row) }
+    var start by remember { mutableStateOf(saved.startKey.toString()) }
+    var delaySec by remember { mutableStateOf("%.1f".format(java.util.Locale.US, vm.parental.delayMs / 1000.0)) }
+    val hasCode by vm.hasParentalCode.collectAsState()
+    val keypad = runCatching { PasscodeKeypad(row, start.firstOrNull() ?: ' ') }.getOrNull()
+    val delayMs = delaySec.replace(',', '.').toDoubleOrNull()?.let { (it * 1000).toLong() }?.takeIf { it in 0..15_000 }
+    val codeOk = code.isEmpty() && hasCode || code.length >= 4
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Parental code") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Saved encrypted on this phone. Tapping an app then opens it and types the code on the Apple TV with remote presses.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    code, { code = it.filter(Char::isDigit).take(8) }, singleLine = true,
+                    label = { Text(if (hasCode) "New code (leave empty to keep)" else "Code") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                OutlinedTextField(
+                    row, { row = it.filter(Char::isDigit).take(10) }, singleLine = true,
+                    label = { Text("Digits on the TV, left to right") }, isError = keypad == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    start, { start = it.filter(Char::isDigit).takeLast(1) }, singleLine = true,
+                    label = { Text("Digit selected when the prompt appears") }, isError = keypad == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    delaySec, { delaySec = it }, singleLine = true,
+                    label = { Text("Wait after opening (seconds)") }, isError = delayMs == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = codeOk && keypad != null && delayMs != null, onClick = {
+                        vm.saveParentalSettings(code.ifEmpty { null }, keypad!!, delayMs!!)
+                        vm.enterParentalCode()
+                    }) { Text("Save and type now") }
+                    if (hasCode) TextButton(onClick = { vm.clearParentalCode(); onDismiss() }) { Text("Forget code") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = codeOk && keypad != null && delayMs != null, onClick = {
+                vm.saveParentalSettings(code.ifEmpty { null }, keypad!!, delayMs!!)
+                onDismiss()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** App Store artwork when available; otherwise a symbol for tvOS system apps, or the app's initial. */

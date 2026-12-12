@@ -9,6 +9,7 @@ import app.atvremote.protocol.CompanionClient
 import app.atvremote.protocol.Credentials
 import app.atvremote.protocol.HidCommand
 import app.atvremote.protocol.KeyedArchive
+import app.atvremote.protocol.PasscodeKeypad
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -357,6 +358,42 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun launch(bundleId: String) = send { launchApp(bundleId) }
+
+    // ---- parental passcode ----
+
+    val parental = ParentalCodeStore(app)
+    val hasParentalCode = MutableStateFlow(parental.hasCode)
+    val autoUnlock = MutableStateFlow(parental.autoUnlock)
+
+    fun setAutoUnlock(on: Boolean) { autoUnlock.value = on; parental.autoUnlock = on }
+
+    fun saveParentalSettings(code: String?, keypad: PasscodeKeypad, delayMs: Long) {
+        if (code != null) parental.code = code
+        parental.keypad = keypad
+        parental.delayMs = delayMs
+        hasParentalCode.value = parental.hasCode
+    }
+
+    fun clearParentalCode() { parental.code = null; hasParentalCode.value = false }
+
+    /** Opens the app, waits for the passcode prompt, then types the saved code with remote presses. */
+    fun launchUnlocked(bundleId: String) = send {
+        launchApp(bundleId)
+        delay(parental.delayMs)
+        typeCode()
+    }
+
+    /** Types the saved code on whatever passcode prompt is on screen now. */
+    fun enterParentalCode() = send { typeCode() }
+
+    private suspend fun CompanionClient.typeCode() {
+        val code = parental.code ?: run { message.value = "No parental code saved"; return }
+        val gap = parental.pressGapMs
+        for (key in parental.keypad.presses(code)) {
+            press(key)
+            delay(gap)
+        }
+    }
 
     private var textJob: Job? = null
 
