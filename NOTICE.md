@@ -29,4 +29,4 @@ The app is built with these libraries, which are not part of this repository and
 
 ## Trademarks
 
-Apple, Apple TV, Siri, and tvOS are trademarks of Apple Inc. Sony and BRAVIA are trademarks of Sony Group Corporation. Dolby Vision is a trademark of Dolby Laboratories. This project is not affiliated with or endorsed by any of them.
+Apple, Apple TV, Siri, and tvOS are trademarks of Apple Inc. This project is not affiliated with or endorsed by Apple.
