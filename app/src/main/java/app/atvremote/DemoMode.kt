@@ -9,12 +9,12 @@ import app.atvremote.protocol.NowPlaying
 
 /**
  * Placeholder data for README screenshots. Only a debuggable build honours it
- * (`adb shell am start -n app.atvremote/.MainActivity -e demo apple|apple-siri|bravia`), and while it's on
+ * (`adb shell am start -n app.atvremote/.MainActivity -e demo apple|apple-siri`), and while it's on
  * the app never connects to a real device or reads saved ones.
  */
 object DemoMode {
     @Volatile var enabled = false
-    /** "apple", "apple-siri" or "bravia": which screen to show. */
+    /** "apple" or "apple-siri": which screen to show. */
     @Volatile var screen = "apple"
 
     const val DEVICE_NAME = "Living Room"

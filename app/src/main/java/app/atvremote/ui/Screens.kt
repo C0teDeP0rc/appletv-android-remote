@@ -112,14 +112,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import app.atvremote.BraviaState
-import app.atvremote.BraviaViewModel
 import app.atvremote.Conn
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.atvremote.Device
@@ -128,52 +122,21 @@ import app.atvremote.RemoteViewModel
 import app.atvremote.protocol.HidCommand
 
 @Composable
-fun App(vm: RemoteViewModel, bravia: BraviaViewModel) {
+fun App(vm: RemoteViewModel) {
     val current by vm.current.collectAsState()
     val pairing by vm.pairing.collectAsState()
-    val storedTab by vm.tab.collectAsState()
-    // The Bravia tab only exists once a Sony TV has been added.
-    val sonyAdded by bravia.configured.collectAsState()
-    val tab = if (sonyAdded) storedTab else 0
-    // Tab icons are green while that device is on (the Apple TV's screensaver counts as on).
-    val atvPower by vm.power.collectAsState()
-    val atvConn by vm.conn.collectAsState()
-    val atvOn = atvConn == Conn.Connected && atvPower != null && atvPower != 1L
-    val braviaPower by bravia.power.collectAsState()
-    val braviaState by bravia.state.collectAsState()
-    val braviaOn = braviaState == BraviaState.Ready && braviaPower == true
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding()) {
-            Box(Modifier.weight(1f)) {
-                when {
-                    tab == 1 -> BraviaScreen(bravia)
-                    current == null -> DevicesScreen(vm, bravia)
-                    pairing != null -> PairingScreen(vm, current!!, pairing!!)
-                    else -> RemoteScreen(vm, bravia, current!!)
-                }
-            }
-            if (sonyAdded) NavigationBar(Modifier.height(64.dp), windowInsets = WindowInsets(0)) {
-                NavigationBarItem(
-                    tab == 0, { vm.setTab(0) }, icon = { Icon(Icons.Filled.Tv, if (atvOn) "On" else null) }, label = { Text("Apple TV") },
-                    colors = powerColors(atvOn),
-                )
-                NavigationBarItem(
-                    tab == 1, { vm.setTab(1); bravia.refreshPower() }, icon = { Icon(Icons.Outlined.SettingsRemote, if (braviaOn) "On" else null) },
-                    label = { Text("Bravia") }, colors = powerColors(braviaOn),
-                )
+        Box(Modifier.safeDrawingPadding()) {
+            when {
+                current == null -> DevicesScreen(vm)
+                pairing != null -> PairingScreen(vm, current!!, pairing!!)
+                else -> RemoteScreen(vm, current!!)
             }
         }
     }
     Toast(vm.message)
-    Toast(bravia.message)
     HoldOverlay()
 }
-
-private val PowerOn = Color(0xFF34C759)
-
-@Composable
-private fun powerColors(on: Boolean) =
-    if (on) NavigationBarItemDefaults.colors(selectedIconColor = PowerOn, unselectedIconColor = PowerOn) else NavigationBarItemDefaults.colors()
 
 @Composable
 private fun Toast(message: MutableStateFlow<String?>) {
@@ -190,12 +153,10 @@ private fun Toast(message: MutableStateFlow<String?>) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DevicesScreen(vm: RemoteViewModel, bravia: BraviaViewModel) {
+private fun DevicesScreen(vm: RemoteViewModel) {
     val devices by vm.devices.collectAsState()
-    val sonyAdded by bravia.configured.collectAsState()
     val coffeeHidden by vm.coffeeHidden.collectAsState()
     var manual by remember { mutableStateOf(false) }
-    var addSony by remember { mutableStateOf(false) }
     var confirmHideCoffee by remember { mutableStateOf(false) }
     var forget by remember { mutableStateOf<Device?>(null) }
 
@@ -238,10 +199,6 @@ private fun DevicesScreen(vm: RemoteViewModel, bravia: BraviaViewModel) {
             TextButton(onClick = { manual = true }) {
                 Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add by IP address")
             }
-            // Sony TVs are optional: the Bravia tab only appears after one has been added here.
-            if (!sonyAdded) TextButton(onClick = { addSony = true }) {
-                Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add Sony Remote")
-            }
         }
         if (!coffeeHidden) CoffeeLink(onHide = { confirmHideCoffee = true })
     }
@@ -253,8 +210,6 @@ private fun DevicesScreen(vm: RemoteViewModel, bravia: BraviaViewModel) {
         confirmButton = { TextButton(onClick = { vm.hideCoffee(); confirmHideCoffee = false }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { confirmHideCoffee = false }) { Text("Keep") } },
     )
-
-    if (addSony) SonyDialog(bravia, onDismiss = { addSony = false }) { addSony = false; vm.setTab(1) }
 
     if (manual) ManualDialog(onDismiss = { manual = false }) { host, port -> manual = false; vm.addManual(host, port) }
     forget?.let { d ->
@@ -368,15 +323,13 @@ private fun PairingScreen(vm: RemoteViewModel, device: Device, state: Pairing) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RemoteScreen(vm: RemoteViewModel, bravia: BraviaViewModel, device: Device) {
+private fun RemoteScreen(vm: RemoteViewModel, device: Device) {
     val conn by vm.conn.collectAsState()
     val tvKeyboard by vm.tvKeyboard.collectAsState()
     val physical by vm.physicalLayout.collectAsState()
     val power by vm.power.collectAsState()
     var showApps by remember { mutableStateOf(false) }
     val connected = conn == Conn.Connected
-    // The header is crowded: when the device name gets cut off, the Bravia badge shortens ("Dolby Vision" → "DV").
-    var crowded by remember(device.name, physical) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         // Header
@@ -395,13 +348,11 @@ private fun RemoteScreen(vm: RemoteViewModel, bravia: BraviaViewModel, device: D
                 Column(Modifier.weight(1f, fill = false)) {
                     Text(
                         device.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (it.hasVisualOverflow) crowded = true },
                     )
                     if (status != null) Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Filled.KeyboardArrowDown, "Choose device")
             }
-            PictureBadge(bravia, compact = crowded)
             IconButton(onClick = { vm.setPhysicalLayout(!physical) }) {
                 Icon(if (physical) Icons.Outlined.Dashboard else Icons.Outlined.SettingsRemote, if (physical) "Simple layout" else "Siri Remote layout")
             }

@@ -19,7 +19,6 @@ import app.atvremote.ui.App
 
 class MainActivity : ComponentActivity() {
     private val vm: RemoteViewModel by viewModels()
-    private val bravia: BraviaViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +32,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         setContent {
-            MaterialTheme(colorScheme = Colors) { App(vm, bravia) }
+            MaterialTheme(colorScheme = Colors) { App(vm) }
         }
     }
 
@@ -41,34 +40,17 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.startDiscovery()
         vm.onResume()
-        if (!DemoMode.enabled) bravia.startPolling()
     }
 
     override fun onPause() {
         vm.stopDiscovery()
-        bravia.stopPolling()
         super.onPause()
     }
 
-    /** The phone's volume keys control the volume of whichever TV's tab is open, while connected. */
+    /** The phone's volume keys control the Apple TV's volume while connected. */
     // Lint flags the super call as restricted API; it is a plain Activity method.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (vm.tab.value == 1 && bravia.configured.value) {
-            val key = when (event.keyCode) {
-                KeyEvent.KEYCODE_VOLUME_UP -> BraviaKey.VolumeUp
-                KeyEvent.KEYCODE_VOLUME_DOWN -> BraviaKey.VolumeDown
-                else -> null
-            }
-            if (key != null && bravia.state.value == BraviaState.Ready) {
-                when (event.action) {
-                    KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) bravia.hold(key, true)
-                    KeyEvent.ACTION_UP -> bravia.hold(key, false)
-                }
-                return true
-            }
-            return super.dispatchKeyEvent(event)
-        }
         val cmd = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> HidCommand.VolumeUp
             KeyEvent.KEYCODE_VOLUME_DOWN -> HidCommand.VolumeDown
@@ -86,7 +68,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onBackPressed() {
         // Back on the device list exits; anywhere else it returns to the device list.
-        if ((vm.tab.value == 0 || !bravia.configured.value) && vm.current.value != null) vm.closeDevice() else super.onBackPressed()
+        if (vm.current.value != null) vm.closeDevice() else super.onBackPressed()
     }
 
     private companion object {

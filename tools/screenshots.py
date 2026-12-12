@@ -23,8 +23,6 @@ WIDTH = 540           # README width; the phone's native 1280 would make the rep
 SHOTS = [
     ("apple-tv", "apple", []),
     ("apple-tv-siri-layout", "apple-siri", []),
-    ("bravia", "bravia", []),
-    ("bravia-picture-mode", "bravia", [("tap", "Dolby Vision"), ("wait", 1.5)]),
 ]
 
 

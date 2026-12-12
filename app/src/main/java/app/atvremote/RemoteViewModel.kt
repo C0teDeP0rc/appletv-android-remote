@@ -58,8 +58,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val tvKeyboardSession = MutableStateFlow(0)
     private var tiSession: ByteArray? = null
     val physicalLayout = MutableStateFlow(store.physicalLayout)
-    /** Bottom tab: 0 Apple TV, 1 Bravia. */
-    val tab = MutableStateFlow(store.tab)
     val icons = AppIcons(app)
     /** Apple TV power state: 1 asleep, 2 screensaver, 3 awake, 4 idle; null if unknown. */
     val power = MutableStateFlow<Long?>(null)
@@ -67,8 +65,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val nowPlayingDeclined = MutableStateFlow(false)
     /** Bundle id → app name from the TV, for naming the app in the now-playing card. */
     val appNames = MutableStateFlow<Map<String, String>>(emptyMap())
-
-    fun setTab(t: Int) { tab.value = t; store.tab = t }
 
     private var client: CompanionClient? = null
     private var pairingClient: CompanionClient? = null
@@ -97,7 +93,6 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         conn.value = Conn.Connected
         power.value = 3L
         physicalLayout.value = DemoMode.screen == "apple-siri"
-        tab.value = if (DemoMode.screen == "bravia") 1 else 0
         now.showDemo(DemoMode.nowPlaying(), DemoMode.artwork())
     }
 

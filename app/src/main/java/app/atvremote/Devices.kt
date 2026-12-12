@@ -67,11 +67,6 @@ class DeviceStore(context: Context) {
         get() = prefs.getBoolean("coffeeHidden", false)
         set(v) { prefs.edit().putBoolean("coffeeHidden", v).apply() }
 
-    /** The bottom tab last shown: 0 Apple TV, 1 Bravia. */
-    var tab: Int
-        get() = prefs.getInt("tab", 0)
-        set(v) { prefs.edit().putInt("tab", v).apply() }
-
 }
 
 /**
