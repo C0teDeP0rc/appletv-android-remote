@@ -9,7 +9,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.atvremote"
+        // Own ID so this build installs next to the original ATV Remote app.
+        applicationId = "app.atvremote.perso"
         minSdk = 26
         targetSdk = 36
         // CI passes the run number so each new APK installs over the previous one.
