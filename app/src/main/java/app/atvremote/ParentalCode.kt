@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import app.atvremote.protocol.PasscodeKeypad
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -13,8 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * The Apple TV parental-control passcode, kept on the phone encrypted with an AES key that lives
- * in the Android Keystore (it never leaves the secure hardware and is not in backups), plus the
- * layout of the tvOS passcode keypad and the delay before typing.
+ * in the Android Keystore (it never leaves the secure hardware and is not in backups).
  */
 class ParentalCodeStore(context: Context) {
     private val prefs = context.getSharedPreferences("parental", Context.MODE_PRIVATE)
@@ -25,21 +23,8 @@ class ParentalCodeStore(context: Context) {
 
     val hasCode: Boolean get() = prefs.contains("code")
 
-    var keypad: PasscodeKeypad
-        get() = runCatching {
-            PasscodeKeypad(prefs.getString("row", null) ?: PasscodeKeypad.DEFAULT_ROW, (prefs.getString("start", null) ?: "0").first())
-        }.getOrDefault(PasscodeKeypad())
-        set(v) { prefs.edit().putString("row", v.row).putString("start", v.startKey.toString()).apply() }
-
-    /** Wait between launching an app and typing, so the passcode prompt has appeared. */
-    var delayMs: Long
-        get() = prefs.getLong("delay", 1500L)
-        set(v) { prefs.edit().putLong("delay", v).apply() }
-
-    /** Wait between two presses, so tvOS sees each one. */
-    var pressGapMs: Long
-        get() = prefs.getLong("gap", 150L)
-        set(v) { prefs.edit().putLong("gap", v).apply() }
+    /** How long to wait, after opening an app, for its passcode prompt. */
+    val promptTimeoutMs = 6000L
 
     /** Tapping an app in the Apps sheet also types the code. */
     var autoUnlock: Boolean
