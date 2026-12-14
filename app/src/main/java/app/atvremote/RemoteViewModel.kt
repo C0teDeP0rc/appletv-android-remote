@@ -9,7 +9,6 @@ import app.atvremote.protocol.CompanionClient
 import app.atvremote.protocol.Credentials
 import app.atvremote.protocol.HidCommand
 import app.atvremote.protocol.KeyedArchive
-import app.atvremote.protocol.PasscodeKeypad
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -17,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -367,32 +368,29 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAutoUnlock(on: Boolean) { autoUnlock.value = on; parental.autoUnlock = on }
 
-    fun saveParentalSettings(code: String?, keypad: PasscodeKeypad, delayMs: Long) {
-        if (code != null) parental.code = code
-        parental.keypad = keypad
-        parental.delayMs = delayMs
-        hasParentalCode.value = parental.hasCode
-    }
+    fun saveParentalCode(code: String) { parental.code = code; hasParentalCode.value = parental.hasCode }
 
     fun clearParentalCode() { parental.code = null; hasParentalCode.value = false }
 
-    /** Opens the app, waits for the passcode prompt, then types the saved code with remote presses. */
+    /**
+     * Opens the app, waits for its passcode prompt, then fills it in the way the phone keyboard
+     * does (a text-input edit): nothing moves on the TV and the digits never show there.
+     */
     fun launchUnlocked(bundleId: String) = send {
+        val before = tvKeyboardSession.value
         launchApp(bundleId)
-        delay(parental.delayMs)
+        withTimeoutOrNull(parental.promptTimeoutMs) { tvKeyboardSession.first { it != before } }
         typeCode()
     }
 
-    /** Types the saved code on whatever passcode prompt is on screen now. */
+    /** Fills the passcode prompt that is on screen now. */
     fun enterParentalCode() = send { typeCode() }
 
     private suspend fun CompanionClient.typeCode() {
         val code = parental.code ?: run { message.value = "No parental code saved"; return }
-        val gap = parental.pressGapMs
-        for (key in parental.keypad.presses(code)) {
-            press(key)
-            delay(gap)
-        }
+        val session = tiSession
+        if (session == null) ignoreTextEventsUntil = System.currentTimeMillis() + 1500
+        if (!setText(code, session)) message.value = "No passcode prompt on the TV"
     }
 
     private var textJob: Job? = null
