@@ -39,6 +39,14 @@ You need JDK 17 and the Android SDK (put `sdk.dir=<path to your SDK>` in a `loca
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Ready-made APK
+
+Every push builds and tests the app on GitHub Actions. Each push to `main` also publishes the APK on the **latest** release, so you can download it straight from your phone:
+
+https://github.com/C0teDeP0rc/appletv-android-remote/releases/latest/download/atv-remote.apk
+
+Builds are signed with the debug key in `app/debug.keystore` and get an increasing version number, so a new APK installs over the previous one without losing your settings. That key is public: only install APKs from this repository.
+
 ## Disclaimer
 
 - ATV Remote is an unofficial project. It is not affiliated with or endorsed by Apple Inc. Apple, Apple TV, Siri, and tvOS are trademarks of Apple Inc. They are used here only to describe which devices the app works with.
