@@ -12,8 +12,21 @@ android {
         applicationId = "app.atvremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes the run number so each new APK installs over the previous one.
+        val buildNumber = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
+    }
+
+    signingConfigs {
+        // Fixed debug key committed in the repo: every build (local or CI) has the
+        // same signature, so a new APK updates the installed app without uninstalling.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
